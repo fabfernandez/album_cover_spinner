@@ -2,6 +2,8 @@
 
 Muestra en pantalla completa la tapa del disco que está sonando en Spotify, girando como un vinilo. Pensado para poner en un monitor extra mientras pasás música en un evento.
 
+![Album Cover Spinner: tapa del disco girando como un vinilo en pantalla completa](screenshot.jpg)
+
 ## Requisitos
 
 - macOS con la **app de escritorio de Spotify** (no funciona con el reproductor web)
