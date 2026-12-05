@@ -4,29 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Now Spinning</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
 <style>
-  /* Las fuentes de Cutback: Rubik 700 itálica para el tema, Inter para el resto.
-     Van en el repo, sin CDN. Si no cargan, quedan las del sistema. */
-  @font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
-    src: url("/fonts/inter-latin.woff2") format("woff2");
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
-      U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-  @font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
-    src: url("/fonts/inter-latin-ext.woff2") format("woff2");
-    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
-      U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
-      U+2C60-2C7F, U+A720-A7FF; }
-  @font-face { font-family: "Rubik"; font-style: italic; font-weight: 700; font-display: swap;
-    src: url("/fonts/rubik-italic-latin.woff2") format("woff2");
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
-      U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-  @font-face { font-family: "Rubik"; font-style: italic; font-weight: 700; font-display: swap;
-    src: url("/fonts/rubik-italic-latin-ext.woff2") format("woff2");
-    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
-      U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
-      U+2C60-2C7F, U+A720-A7FF; }
-
-  :root { --size: min(72vh, 72vw); --spin: 8s; }
+  :root { --size: min(72vh, 72vw); --spin: 8s; --navy: #081F46; --magenta: #EC3DA3; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: #000; color: #fff; overflow: hidden;
     font-family: "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif; cursor: none; }
@@ -36,7 +16,13 @@
     filter: blur(60px) brightness(.45) saturate(1.4); transition: opacity 1.2s ease; }
   .bg.b { opacity: 0; }
 
-  .stage { position: relative; height: 100%; display: flex; flex-direction: column;
+  /* fondo: el video que eligió el control, encima de la tapa desenfocada. Va un
+     poco oscurecido para que el disco y el texto se lean. */
+  .bgvideo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1;
+    filter: brightness(.72); opacity: 0; transition: opacity 1s ease; }
+  .has-video .bgvideo { opacity: 1; }
+
+  .stage { position: relative; z-index: 3; height: 100%; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 4vh; }
 
   /* vinilo */
@@ -60,9 +46,6 @@
   .hole { position: absolute; z-index: 4; left: 50%; top: 50%; width: 9%; height: 9%;
     transform: translate(-50%,-50%); border-radius: 50%; background: #0b0b0b;
     box-shadow: inset 0 2px 6px rgba(255,255,255,.15), 0 0 0 calc(var(--size)*.012) rgba(255,255,255,.08); }
-  /* el isotipo de Cutback, del tamaño del agujero con su aro (9% + 1,2% por lado). Gira con el disco. */
-  .label { position: absolute; z-index: 5; left: 50%; top: 50%; width: 11.4%; height: 11.4%;
-    transform: translate(-50%,-50%); border-radius: 50%; }
 
   .info { text-align: center; max-width: 90vw; text-shadow: 0 2px 20px rgba(0,0,0,.6);
     transition: opacity .6s ease; }
@@ -75,25 +58,56 @@
   .hide-info .info { display: none; }
   .hide-info { --size: min(85vh, 85vw); }
 
-  .msg { position: fixed; bottom: 2vh; width: 100%; text-align: center; opacity: .5; font-size: 14px; }
+  /* el cartel del evento: el wordmark de Cutback y la etiqueta, arriba a la
+     izquierda. La franja oscura de atrás es para que se lea sobre cualquier
+     tapa o video; al wordmark no se le pone sombra. */
+  .scrim { position: fixed; inset: 0 0 auto 0; height: 24vh; z-index: 2; pointer-events: none;
+    background: linear-gradient(rgba(0,0,0,.6), transparent); }
+  .brand { position: fixed; z-index: 6; top: 3.6vh; left: 4vh; display: flex; align-items: center; gap: 2.2vh; }
+  .wordmark { display: block; height: 5.2vh; }
+  .tag { background: var(--magenta); color: #fff; font-weight: 700; font-size: 2.7vh; letter-spacing: .08em;
+    text-transform: uppercase; white-space: nowrap; padding: .8vh 2vh; border-radius: 99vh; }
+  /* En una pantalla más angosta que 16:9 (un proyector 4:3, una MacBook) va apilado, para no rozar el disco. */
+  @media (max-aspect-ratio: 17/10) { .brand { flex-direction: column; align-items: flex-start; gap: 1.4vh; } }
+
+  /* placa: tapa toda la pantalla, menos el cartel */
+  .placa { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3vh; padding: 16vh 7vw 10vh; overflow: hidden;
+    text-align: center; background: var(--navy); opacity: 0; visibility: hidden;
+    transition: opacity .5s ease, visibility 0s .5s; }
+  .show-placa .placa { opacity: 1; visibility: visible; transition: opacity .5s ease; }
+  .placa-title { font-family: "Rubik", "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font-style: italic; font-weight: 700; font-size: 15vh; line-height: 1.05; max-width: 100%;
+    padding: 0 .1em; text-wrap: balance; }
+  .placa-sub { font-size: 4.6vh; font-weight: 500; opacity: .85; max-width: 100%; text-wrap: balance; }
+  .placa-title:empty, .placa-sub:empty { display: none; }
+
+  .msg { position: fixed; z-index: 7; bottom: 2vh; width: 100%; text-align: center; opacity: .5; font-size: 14px; }
 
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
   <div class="bg a" id="bgA"></div><div class="bg b" id="bgB"></div>
+  <video class="bgvideo" id="bgVideo" muted loop playsinline preload="auto"></video>
+  <div class="scrim"></div>
   <div class="stage">
     <div class="disc">
       <div class="cover a" id="cvA"></div><div class="cover b" id="cvB"></div>
       <div class="hole"></div>
-      <!-- Si el archivo no está, se saca la imagen y queda el agujero de siempre. -->
-      <img class="label" src="/cutback-mark.svg" alt="" onerror="this.remove()">
     </div>
     <div class="info"><div class="title" id="title">Esperando a Spotify…</div><div class="artist" id="artist"></div></div>
+  </div>
+  <div class="placa" id="placa"><div class="placa-title" id="placaTitle"></div><div class="placa-sub" id="placaSub"></div></div>
+  <div class="brand">
+    <!-- Si el archivo no está, se saca la imagen y queda la etiqueta sola. -->
+    <img class="wordmark" src="/cutback-wordmark.svg" alt="Cutback" onerror="this.remove()">
+    <span class="tag">Surf Meetup</span>
   </div>
   <div class="msg" id="msg"></div>
 <script>
   // Teclas: F = pantalla completa · T = mostrar/ocultar texto · ↑/↓ = velocidad de giro
+  // El video de fondo y las placas se manejan desde /control.
   let current = null, front = 'A', spin = 8;
   const $ = id => document.getElementById(id);
 
@@ -130,6 +144,60 @@
     }
   }
 
+  // ── Lo que manda el control: video de fondo, placa y si se ve el tema ──
+  let stateKey = null, video = null, info = true, clearVideo = 0;
+  const bgVideo = $('bgVideo');
+  // El video aparece recién cuando arranca, y si falla vuelve la tapa.
+  // (El `if` es porque un video en loop vuelve a avisar `playing` en cada vuelta,
+  // también durante el fundido de salida.)
+  bgVideo.addEventListener('playing', () => { if (video) document.body.classList.add('has-video'); });
+  bgVideo.addEventListener('error', () => document.body.classList.remove('has-video'));
+
+  function applyVideo(name) {
+    clearTimeout(clearVideo);
+    document.body.classList.remove('has-video');
+    if (!name) {
+      // Se descarga después del fundido, para que no corte en negro.
+      clearVideo = setTimeout(() => { bgVideo.removeAttribute('src'); bgVideo.load(); }, 1100);
+      return;
+    }
+    bgVideo.src = '/videos/' + encodeURIComponent(name);
+    bgVideo.play().catch(() => {});
+  }
+
+  // Achica el título de la placa hasta que entre: el texto lo escribe alguien
+  // en el control y puede ser largo.
+  function fitPlaca() {
+    const box = $('placa'), title = $('placaTitle');
+    let size = 15;
+    title.style.fontSize = size + 'vh';
+    while (size > 4 && (box.scrollHeight > box.clientHeight || title.scrollWidth > title.clientWidth)) {
+      size -= .5;
+      title.style.fontSize = size + 'vh';
+    }
+  }
+
+  function applyState(s) {
+    if (s.video !== video) { video = s.video; applyVideo(video); }
+    if (s.placa) {
+      $('placaTitle').textContent = s.placa.title;
+      $('placaSub').textContent = s.placa.sub;
+      fitPlaca();
+    }
+    document.body.classList.toggle('show-placa', !!s.placa);
+    if (s.info !== info) { info = s.info; document.body.classList.toggle('hide-info', !info); }
+  }
+
+  async function pollState() {
+    try {
+      const s = await (await fetch('/state', { cache: 'no-store' })).json();
+      const key = s.boot + ':' + s.rev;
+      if (key === stateKey) return;
+      stateKey = key;
+      applyState(s);
+    } catch (e) { /* un server.py viejo no tiene /state: la pantalla sigue como antes */ }
+  }
+
   document.addEventListener('keydown', e => {
     const k = e.key.toLowerCase();
     if (k === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -139,8 +207,10 @@
     document.documentElement.style.setProperty('--spin', spin + 's');
   });
   document.addEventListener('dblclick', () => document.documentElement.requestFullscreen());
+  window.addEventListener('resize', () => { if (document.body.classList.contains('show-placa')) fitPlaca(); });
 
   poll(); setInterval(poll, 1500);
+  pollState(); setInterval(pollState, 500);
 </script>
 </body>
 </html>

@@ -1,26 +1,49 @@
 #!/usr/bin/env python3
-"""Servidor local que expone lo que está sonando en Spotify (app de escritorio, macOS o Linux).
+"""Servidor local del Album Cover Spinner.
 
-Uso:  python3 server.py   ->  abrir http://localhost:8765
+Expone lo que está sonando en Spotify (app de escritorio, macOS o Linux), sirve
+la pantalla (/) y el control (/control), y guarda lo que el control decide
+mostrar: el video de fondo y la placa.
+
+Uso:  python3 server.py   ->  pantalla en http://localhost:8765, control en /control
 """
 import json
+import os
 import platform
+import re
 import subprocess
+import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
 
 PORT = 8765
 HERE = Path(__file__).parent
 SEP = "|||"
 PLAYER = "spotify"  # Linux: el nombre MPRIS del reproductor (org.mpris.MediaPlayer2.<PLAYER>)
-# Los archivos que la página puede pedir, además de sí misma.
+
+PAGES = {"/": "index.html", "/index.html": "index.html", "/control": "control.html"}
+# Los archivos fijos que las páginas pueden pedir.
 STATIC = {
-    "/cutback-mark.svg": "image/svg+xml",
+    "/cutback-wordmark.svg": "image/svg+xml",
+    "/fonts/fonts.css": "text/css; charset=utf-8",
     "/fonts/inter-latin.woff2": "font/woff2",
     "/fonts/inter-latin-ext.woff2": "font/woff2",
     "/fonts/rubik-italic-latin.woff2": "font/woff2",
     "/fonts/rubik-italic-latin-ext.woff2": "font/woff2",
 }
+# Las carpetas de medios y las extensiones que se aceptan en cada una.
+MEDIA = {
+    "videos": {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm"},
+    "sounds": {".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4"},
+}
+PLACAS_FILE = HERE / "placas.json"
+
+# Lo que el control eligió mostrar. `boot` cambia en cada arranque, así la
+# pantalla se da cuenta de que el servidor se reinició y vuelve a aplicar todo.
+STATE = {"boot": uuid.uuid4().hex[:8], "rev": 0, "video": None, "placa": None, "info": True}
+STATE_LOCK = threading.Lock()
 
 APPLESCRIPT = f'''
 if application "Spotify" is running then
@@ -107,30 +130,220 @@ def parse_mpris(props):
             "album": meta.get("xesam:album") or "", "artwork": art, "id": tid}
 
 
+def list_media(kind):
+    """Los archivos de videos/ o sounds/ que se pueden usar, por nombre."""
+    folder = HERE / kind
+    if not folder.is_dir():
+        return []
+    return sorted(
+        (p.name for p in folder.iterdir()
+         if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in MEDIA[kind]),
+        key=str.lower)
+
+
+def clean_name(kind, raw):
+    """El nombre con el que se guarda un archivo subido, o None si no sirve.
+    Se queda con el nombre solo (sin carpetas) y con una extensión aceptada."""
+    name = re.sub(r"[^\w .()\-]", "_", Path(raw or "").name).strip(" .")
+    if not name or Path(name).suffix.lower() not in MEDIA[kind]:
+        return None
+    return name[-120:]
+
+
+def clean_placa(raw):
+    if not isinstance(raw, dict):
+        return None
+    title = str(raw.get("title") or "").strip()[:120]
+    sub = str(raw.get("sub") or "").strip()[:200]
+    if not title and not sub:
+        return None
+    return {"title": title, "sub": sub}
+
+
+def load_placas():
+    try:
+        data = json.loads(PLACAS_FILE.read_text(encoding="utf-8"))
+        return [p for p in (clean_placa(x) for x in data) if p]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def update_state(patch):
+    """Aplica al estado lo que mandó el control. Devuelve el error, o None."""
+    if not isinstance(patch, dict):
+        return "se esperaba un objeto"
+    with STATE_LOCK:
+        if "video" in patch:
+            video = patch["video"]
+            if video is not None and video not in list_media("videos"):
+                return "ese video no está en la carpeta videos/"
+            STATE["video"] = video
+        if "placa" in patch:
+            STATE["placa"] = clean_placa(patch["placa"])
+        if "info" in patch:
+            STATE["info"] = bool(patch["info"])
+        STATE["rev"] += 1
+    return None
+
+
+def state_copy():
+    with STATE_LOCK:
+        return dict(STATE)
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path.startswith("/now"):
-            body = json.dumps(now_playing()).encode()
-            ctype = "application/json"
-        elif self.path in ("/", "/index.html"):
-            body = (HERE / "index.html").read_bytes()
-            ctype = "text/html; charset=utf-8"
-        elif self.path in STATIC:
-            body = (HERE / self.path.lstrip("/")).read_bytes()
-            ctype = STATIC[self.path]
-        else:
-            self.send_error(404)
-            return
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
+        path = unquote(urlparse(self.path).path)
+        if path == "/now":
+            return self.send_json(now_playing())
+        if path == "/state":
+            return self.send_json(state_copy())
+        if path == "/library":
+            return self.send_json({kind: list_media(kind) for kind in MEDIA})
+        if path == "/placas":
+            return self.send_json(load_placas())
+        if path in PAGES:
+            return self.send_file(HERE / PAGES[path], "text/html; charset=utf-8", cache=False)
+        if path in STATIC:
+            return self.send_file(HERE / path.lstrip("/"), STATIC[path])
+        # /videos/<archivo> y /sounds/<archivo>: sólo lo que está listado en la
+        # carpeta, así un nombre con ../ no llega nunca al disco.
+        parts = path.strip("/").split("/")
+        if len(parts) == 2 and parts[0] in MEDIA and parts[1] in list_media(parts[0]):
+            ctype = MEDIA[parts[0]][Path(parts[1]).suffix.lower()]
+            return self.send_file(HERE / parts[0] / parts[1], ctype)
+        self.send_error(404)
+
+    def do_POST(self):
+        if not self.same_origin():
+            return self.send_error(403)
+        url = urlparse(self.path)
+        path = unquote(url.path)
+        if path == "/state":
+            err = update_state(self.read_json())
+            if err:
+                return self.send_json({"error": err}, 400)
+            return self.send_json(state_copy())
+        if path == "/placas":
+            data = self.read_json()
+            if not isinstance(data, list):
+                return self.send_json({"error": "se esperaba una lista"}, 400)
+            placas = [p for p in (clean_placa(x) for x in data[:40]) if p]
+            PLACAS_FILE.write_text(
+                json.dumps(placas, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            return self.send_json(placas)
+        kind = path[len("/upload/"):] if path.startswith("/upload/") else None
+        if kind in MEDIA:
+            name = clean_name(kind, (parse_qs(url.query).get("name") or [""])[0])
+            if not name:
+                formats = ", ".join(sorted(MEDIA[kind]))
+                return self.send_json({"error": f"formato no aceptado (va {formats})"}, 400)
+            return self.receive_upload(kind, name)
+        self.send_error(404)
+
+    def same_origin(self):
+        """Un POST sólo vale si sale de las páginas de este servidor: frena a
+        cualquier otra web abierta en el navegador que le quiera pegar a localhost."""
+        origin = self.headers.get("Origin")
+        return not origin or urlparse(origin).netloc == self.headers.get("Host")
+
+    def read_json(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= 65536:
+                return None
+            return json.loads(self.rfile.read(length))
+        except ValueError:
+            return None
+
+    def receive_upload(self, kind, name):
+        """Guarda el cuerpo del POST en la carpeta. Va a un archivo temporal y
+        se renombra al final: una subida cortada no deja un video a medias."""
+        try:
+            left = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            left = 0
+        if left <= 0:
+            return self.send_json({"error": "el archivo llegó vacío"}, 400)
+        folder = HERE / kind
+        folder.mkdir(exist_ok=True)
+        tmp = folder / f".{name}.part"
+        try:
+            with open(tmp, "wb") as out:
+                while left:
+                    chunk = self.rfile.read(min(left, 1 << 20))
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    left -= len(chunk)
+        except OSError as e:
+            tmp.unlink(missing_ok=True)
+            return self.send_json({"error": f"no se pudo guardar: {e}"}, 500)
+        if left:
+            tmp.unlink(missing_ok=True)
+            return self.send_json({"error": "la subida se cortó"}, 400)
+        os.replace(tmp, folder / name)
+        self.send_json({"name": name})
+
+    def send_json(self, data, status=200):
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
+
+    def send_file(self, path, ctype, cache=True):
+        """Manda un archivo, entero o el pedazo que pida el header Range. Sin
+        Range el navegador no puede saltar dentro de un video ni repetirlo."""
+        try:
+            size = path.stat().st_size
+            f = open(path, "rb")
+        except OSError:
+            return self.send_error(404)
+        with f:
+            start, end, status = 0, size - 1, 200
+            m = re.match(r"bytes=(\d*)-(\d*)$", (self.headers.get("Range") or "").strip())
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    start = int(m.group(1))
+                    if m.group(2):
+                        end = min(int(m.group(2)), size - 1)
+                else:  # bytes=-N: los últimos N
+                    start = max(size - int(m.group(2)), 0)
+                if start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.end_headers()
+                    return
+                status = 206
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            if status == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            if not cache:
+                self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            f.seek(start)
+            left = end - start + 1
+            try:
+                while left > 0:
+                    chunk = f.read(min(left, 1 << 16))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # el navegador cortó: con video pasa todo el tiempo
 
     def log_message(self, *args):
         pass
 
 
 if __name__ == "__main__":
-    print(f"Abrí http://localhost:{PORT} en el monitor extra (F11 / Ctrl+Cmd+F para pantalla completa)")
+    print(f"Pantalla: http://localhost:{PORT}   (F para pantalla completa)")
+    print(f"Control:  http://localhost:{PORT}/control")
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
