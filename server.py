@@ -13,6 +13,8 @@ PORT = 8765
 HERE = Path(__file__).parent
 SEP = "|||"
 PLAYER = "spotify"  # Linux: el nombre MPRIS del reproductor (org.mpris.MediaPlayer2.<PLAYER>)
+# Los archivos que la página puede pedir, además de sí misma.
+STATIC = {"/cutback-mark.svg": "image/svg+xml"}
 
 APPLESCRIPT = f'''
 if application "Spotify" is running then
@@ -107,6 +109,9 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path in ("/", "/index.html"):
             body = (HERE / "index.html").read_bytes()
             ctype = "text/html; charset=utf-8"
+        elif self.path in STATIC:
+            body = (HERE / self.path.lstrip("/")).read_bytes()
+            ctype = STATIC[self.path]
         else:
             self.send_error(404)
             return
