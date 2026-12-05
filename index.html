@@ -25,7 +25,7 @@
   /* fondo: un video de YouTube. El reproductor va agrandado para que el título
      y el logo de YouTube queden fuera de la pantalla. */
   .bgyt { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none;
-    filter: brightness(.72); opacity: 0; transition: opacity 1s ease; }
+    opacity: 0; transition: opacity 1s ease; }
   .has-yt .bgyt { opacity: 1; }
   .bgyt iframe { position: absolute; left: 50%; top: 50%; border: 0;
     width: max(100vw, 177.78vh); height: max(100vh, 56.25vw); transform: translate(-50%, -50%) scale(1.2); }
@@ -65,6 +65,24 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hide-info .info { display: none; }
   .hide-info { --size: min(85vh, 85vw); }
+
+  /* Con un video de YouTube de fondo, el video es lo principal: el disco se
+     achica y va abajo a la derecha, con el tema a su izquierda. El cambio de
+     lugar se hace con un fundido (el nombre distinto de la animación es lo
+     que la hace arrancar de nuevo al entrar y al salir). */
+  .stage { animation: stage-in .9s ease both; }
+  .has-yt, .has-yt.hide-info { --size: 24vh; }
+  .has-yt .stage { position: fixed; inset: auto 4vh 4vh auto; height: auto; flex-direction: row;
+    gap: 2.6vh; animation-name: stage-in-corner; }
+  .has-yt .disc { box-shadow: 0 1.5vh 5vh rgba(0,0,0,.7), 0 0 0 calc(var(--size) * .012) #111; }
+  .has-yt .info { order: -1; text-align: right; max-width: 46vw; text-shadow: 0 2px 14px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.7); }
+  .has-yt .title { font-size: clamp(18px, 3.4vh, 44px); }
+  .has-yt .artist { font-size: clamp(14px, 2.3vh, 30px); opacity: .9; }
+  /* una franja oscura abajo, para que el tema se lea sobre cualquier video */
+  .has-yt .scrim { inset: 0; height: auto;
+    background: linear-gradient(rgba(0,0,0,.6), transparent 24vh), linear-gradient(to top, rgba(0,0,0,.6), transparent 34vh); }
+  @keyframes stage-in { from { opacity: 0; } }
+  @keyframes stage-in-corner { from { opacity: 0; } }
 
   /* el cartel del evento: el wordmark de Cutback y la etiqueta, arriba a la
      izquierda. La franja oscura de atrás es para que se lea sobre cualquier
