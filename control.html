@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control · Now Spinning</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+  :root { --bg: #050F24; --navy: #081F46; --card: rgba(255,255,255,.055); --line: rgba(255,255,255,.13);
+    --blue: #2684F2; --magenta: #EC3DA3; --muted: rgba(255,255,255,.62); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; background: var(--bg); color: #fff;
+    font-family: "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif; font-size: 16px; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  .top { display: flex; align-items: center; gap: 14px; padding: 18px 24px; background: var(--navy);
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+  .top img { height: 24px; display: block; }
+  .tag { border: 1.5px solid var(--magenta); color: #fff; font-weight: 700; font-size: 12px;
+    letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; border-radius: 99px; }
+  .status { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #F2B826; }
+  .online .dot { background: #2FCB7A; }
+  .offline .dot { background: #F0524B; }
+
+  main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px;
+    padding: 22px 24px 40px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px;
+    display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .wide { grid-column: 1 / -1; }
+  .eyebrow { font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .head .eyebrow { margin-right: auto; }
+  .hint { color: var(--muted); font-size: 14px; }
+
+  .now { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .now-text { min-width: 0; flex: 1 1 260px; }
+  .now-title { font-family: "Rubik", "Inter", sans-serif; font-style: italic; font-weight: 700; font-size: 24px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: .12em; }
+  .now-artist { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line);
+    background: rgba(255,255,255,.07); font-weight: 600; display: inline-flex; align-items: center;
+    justify-content: center; gap: 8px; text-decoration: none; color: #fff; white-space: nowrap; }
+  .btn:hover { background: rgba(255,255,255,.13); }
+  .btn.primary { background: var(--blue); border-color: var(--blue); }
+  .btn.primary:hover { filter: brightness(1.1); }
+  .btn.danger { background: var(--magenta); border-color: var(--magenta); }
+  .btn.small { min-height: 34px; padding: 0 10px; font-size: 14px; border-radius: 9px; }
+  .btn[aria-pressed="true"] { border-color: var(--blue); background: rgba(38,132,242,.22); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .tile { position: relative; min-height: 76px; border-radius: 12px; border: 1.5px solid var(--line);
+    background: rgba(255,255,255,.05); display: flex; }
+  .tile.on { border-color: var(--magenta); background: rgba(236,61,163,.18); }
+  .tile-main { flex: 1; min-width: 0; background: none; border: 0; border-radius: 12px; padding: 12px 14px;
+    text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+  .tile-main:hover { background: rgba(255,255,255,.07); }
+  .tile-title { font-weight: 700; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .tile-sub { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile.on .tile-sub { color: #fff; }
+  .tile-x { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 8px; border: 0;
+    background: none; color: var(--muted); font-size: 18px; line-height: 1; }
+  .tile-x:hover { background: rgba(255,255,255,.14); color: #fff; }
+  #placas .tile-main { padding-right: 34px; }   /* lugar para la × */
+  .tile-confirm { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; }
+
+  .form { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 10px; }
+  .form.yt { grid-template-columns: 1fr auto; }
+  @media (max-width: 720px) { .form { grid-template-columns: 1fr 1fr; } }
+  input[type="text"] { min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line);
+    background: rgba(0,0,0,.25); min-width: 0; }
+  input[type="text"]::placeholder { color: rgba(255,255,255,.4); }
+  input[type="text"]:focus, .btn:focus-visible, .tile-main:focus-visible, .pad:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+  .preview { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 14px; align-items: center; }
+  @media (max-width: 720px) { .preview { grid-template-columns: minmax(0, 1fr); } }
+  .preview-frame { aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+  .preview-frame video, .preview-frame iframe { width: 100%; height: 100%; display: block; object-fit: cover; border: 0; pointer-events: none; }
+  .preview-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .preview-time { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .skip { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .pad { position: relative; min-height: 84px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: rgba(38,132,242,.16); padding: 12px; font-weight: 700; text-align: center;
+    display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
+  .pads .hint { grid-column: 1 / -1; }
+  .pad:hover { background: rgba(38,132,242,.28); }
+  .pad:active { transform: scale(.97); }
+  .pad.on { border-color: var(--magenta); background: rgba(236,61,163,.3); }
+  .key { position: absolute; top: 6px; left: 8px; font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .volume { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+  input[type="range"] { accent-color: var(--blue); width: 150px; }
+  input[type="range"].seek { width: 100%; }
+
+  .notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 5; max-width: 90vw;
+    background: #F0524B; color: #fff; font-weight: 600; padding: 12px 18px; border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+</style>
+</head>
+<body>
+  <header class="top">
+    <img src="/cutback-wordmark.svg" alt="Cutback" onerror="this.remove()">
+    <span class="tag">Control</span>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Cargando…</span></div>
+    <a class="btn small" href="/" target="spinner-display">Abrir pantalla</a>
+  </header>
+
+  <main>
+    <section class="card wide">
+      <div class="eyebrow">Ahora suena</div>
+      <div class="now">
+        <div class="now-text">
+          <div class="now-title" id="nowTitle">Esperando a Spotify…</div>
+          <div class="now-artist" id="nowArtist"></div>
+        </div>
+        <button class="btn" type="button" id="infoToggle" aria-pressed="true">Tema y artista en pantalla</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head">
+        <div class="eyebrow">Fondo</div>
+        <label class="btn small">Subir video<input type="file" id="videoFile" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.mov,.webm" multiple hidden></label>
+      </div>
+      <div class="grid" id="videos"></div>
+      <form class="form yt" id="ytForm">
+        <input type="text" id="ytLink" placeholder="Link de YouTube" autocomplete="off" inputmode="url">
+        <button class="btn primary" type="submit">Poner de fondo</button>
+      </form>
+      <div class="preview" id="preview" hidden>
+        <div class="preview-frame" id="previewFrame"></div>
+        <div class="preview-side">
+          <div class="preview-time"><span id="seekNow">0:00</span> / <span id="seekTotal">0:00</span></div>
+          <input class="seek" type="range" id="seek" min="0" max="0" step="1" value="0" aria-label="Posición del video">
+          <div class="skip">
+            <button class="btn small" type="button" data-skip="-60">−1 min</button>
+            <button class="btn small" type="button" data-skip="-10">−10 s</button>
+            <button class="btn small" type="button" data-skip="10">+10 s</button>
+            <button class="btn small" type="button" data-skip="60">+1 min</button>
+          </div>
+          <div class="hint" id="previewHint"></div>
+        </div>
+      </div>
+      <div class="hint" id="videoHint">El video va de fondo, en loop y sin sonido. También podés copiar archivos a la carpeta videos/. Un link de YouTube necesita internet todo el tiempo.</div>
+    </section>
+
+    <section class="card">
+      <div class="head">
+        <div class="eyebrow">Placas</div>
+        <span class="hint" id="onAir">Sin placa en pantalla</span>
+        <button class="btn small danger" type="button" id="hidePlaca" hidden>Sacar placa</button>
+      </div>
+      <div class="grid" id="placas"></div>
+      <form class="form" id="placaForm">
+        <input type="text" id="placaTitle" placeholder="Título" maxlength="120" autocomplete="off">
+        <input type="text" id="placaSub" placeholder="Bajada (opcional)" maxlength="200" autocomplete="off">
+        <button class="btn primary" type="submit">Mostrar</button>
+        <button class="btn" type="button" id="savePlaca">Guardar</button>
+      </form>
+    </section>
+
+    <section class="card wide">
+      <div class="head">
+        <div class="eyebrow">Sonidos</div>
+        <label class="volume">Volumen <input type="range" id="volume" min="0" max="1" step="0.05"></label>
+        <button class="btn small" type="button" id="stopSounds">Cortar sonidos</button>
+        <label class="btn small">Subir sonido<input type="file" id="soundFile" accept="audio/*,.mp3,.wav,.ogg,.m4a" multiple hidden></label>
+      </div>
+      <div class="pads" id="sounds"></div>
+      <div class="hint" id="soundHint">Los sonidos salen por esta ventana. Del 1 al 9 disparan los primeros nueve; Esc los corta. También podés copiar archivos a la carpeta sounds/.</div>
+    </section>
+  </main>
+
+  <div class="notice" id="notice" hidden></div>
+
+<script>
+  // El control: elige el video de fondo y la placa de la pantalla (que lee /state)
+  // y dispara los sonidos, que suenan acá, en esta ventana.
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+  const stem = (name) => name.replace(/\.[^.]+$/, '');
+
+  let state = { video: null, youtube: null, bgStatus: null, placa: null, info: true };
+  let library = { videos: [], sounds: [] };
+  let placas = [];
+  let confirmDelete = -1;
+  let stateKey = '', libraryKey = '';
+  let volume = Number(localStorage.getItem('volume') ?? 0.8);
+  const players = {};
+
+  async function api(path, body) {
+    const opts = body === undefined
+      ? { cache: 'no-store' }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    const res = await fetch(path, opts);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((data && data.error) || `error ${res.status}`);
+    return data;
+  }
+
+  let noticeTimer = 0;
+  function notify(text) {
+    $('notice').textContent = text;
+    $('notice').hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 5000);
+  }
+
+  function setOnline(online) {
+    $('status').className = 'status ' + (online ? 'online' : 'offline');
+    $('statusText').textContent = online ? 'Conectado' : 'Sin conexión con server.py';
+  }
+
+  async function setState(patch) {
+    try {
+      state = await api('/state', patch);
+      stateKey = state.boot + ':' + state.rev;
+      renderState();
+    } catch (e) {
+      notify(`No pudimos aplicar el cambio: ${e.message}.`);
+    }
+  }
+
+  // ── Fondo ──
+  function tile(title, sub, active, onClick) {
+    const box = el('div', 'tile' + (active ? ' on' : ''));
+    const main = el('button', 'tile-main');
+    main.type = 'button';
+    main.append(el('span', 'tile-title', title), el('span', 'tile-sub', sub));
+    main.onclick = onClick;
+    box.append(main);
+    return box;
+  }
+
+  // Lo que la pantalla contó del video de YouTube. Los códigos son los del reproductor.
+  function youtubeStatus() {
+    const st = state.bgStatus;
+    if (!st) return 'Cargando…';
+    if (st.status === 'playing') return 'En pantalla';
+    if (st.code === 101 || st.code === 150) return 'Este video no se puede insertar';
+    if (st.code === 100) return 'El video no existe o es privado';
+    return 'No pudimos reproducirlo';
+  }
+
+  function renderVideos() {
+    const cover = !state.video && !state.youtube;
+    const tiles = [
+      tile('Tapa del disco', cover ? 'En pantalla' : 'El fondo de siempre', cover, () => setState({ video: null })),
+      ...library.videos.map((name) => tile(stem(name), state.video === name ? 'En pantalla' : 'Video', state.video === name, () => setState({ video: name }))),
+    ];
+    if (state.youtube) tiles.push(tile('YouTube', youtubeStatus(), true, () => {}));
+    $('videos').replaceChildren(...tiles);
+  }
+
+  $('ytLink').value = localStorage.getItem('ytLink') || '';
+  $('ytForm').onsubmit = (e) => {
+    e.preventDefault();
+    const link = $('ytLink').value.trim();
+    if (!link) { $('ytLink').focus(); return; }
+    localStorage.setItem('ytLink', link);
+    setState({ youtube: link });
+  };
+
+  // ── Vista previa del fondo y posición ──
+  // La pantalla manda por dónde va el video; acá se ve una miniatura que la
+  // sigue, y lo que se mueva en la barra se aplica en la pantalla.
+  let progress = null, previewKey = '', previewVideo = null, previewYt = null, ytApi = null, seekHold = 0;
+  const bgKey = () => (state.video ? 'v:' + state.video : state.youtube ? 'yt:' + state.youtube.id : '');
+  const clock = (secs) => {
+    const s = Math.max(0, Math.floor(secs || 0)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    const ss = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+  };
+
+  function loadYouTubeApi() {
+    if (!ytApi) ytApi = new Promise((resolve, reject) => {
+      window.onYouTubeIframeAPIReady = resolve;
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.onerror = () => { ytApi = null; reject(new Error('sin YouTube')); };
+      document.head.append(script);
+    });
+    return ytApi;
+  }
+
+  function renderPreview() {
+    const key = bgKey();
+    if (key === previewKey) return;
+    previewKey = key;
+    if (previewYt) { try { previewYt.destroy(); } catch (e) { /* ya no estaba */ } previewYt = null; }
+    previewVideo = null;
+    $('previewFrame').replaceChildren();
+    $('preview').hidden = !key;
+    if (state.video) {
+      previewVideo = el('video');
+      previewVideo.muted = true;
+      previewVideo.loop = true;
+      previewVideo.playsInline = true;
+      previewVideo.src = '/videos/' + encodeURIComponent(state.video);
+      $('previewFrame').append(previewVideo);
+      previewVideo.play().catch(() => {});
+    } else if (state.youtube) {
+      const yt = state.youtube, holder = el('div');
+      $('previewFrame').append(holder);
+      loadYouTubeApi().then(() => {
+        if (previewKey !== key) return;
+        previewYt = new YT.Player(holder, {
+          width: '100%', height: '100%', videoId: yt.id,
+          playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, start: yt.start },
+          events: { onReady: (e) => { e.target.mute(); e.target.playVideo(); } },
+        });
+      }).catch(() => {});
+    }
+  }
+
+  const previewTime = () => (previewVideo ? previewVideo.currentTime
+    : previewYt && previewYt.getCurrentTime ? previewYt.getCurrentTime() : null);
+  function previewSeek(t, final) {
+    if (previewVideo) previewVideo.currentTime = t;
+    else if (previewYt && previewYt.seekTo) previewYt.seekTo(t, final);
+  }
+
+  function syncPreview() {
+    const key = bgKey();
+    const live = !!progress && progress.key === key && progress.age < 5;
+    $('previewHint').textContent = key && !live ? 'Sin datos de la pantalla. Fijate que esté abierta.' : '';
+    // Mientras se arrastra la barra (y un par de segundos después) no se pisa lo que eligió la persona.
+    if (!live || Date.now() < seekHold) return;
+    // La pantalla avisa una vez por segundo y el video sigue corriendo: se le
+    // suma lo que pasó desde el aviso, para no mostrar la posición atrasada.
+    let t = progress.t + progress.age;
+    if (progress.d > 0) t = state.video ? t % progress.d : Math.min(t, progress.d);
+    $('seek').max = Math.floor(progress.d);
+    $('seek').value = Math.floor(t);
+    $('seekNow').textContent = clock(t);
+    $('seekTotal').textContent = clock(progress.d);
+    const mine = previewTime();
+    if (mine !== null && Math.abs(mine - t) > 2) previewSeek(t, true);
+  }
+
+  function seekTo(t) {
+    seekHold = Date.now() + 2500;
+    $('seek').value = Math.floor(t);
+    $('seekNow').textContent = clock(t);
+    previewSeek(t, true);
+    setState({ seek: t });
+  }
+  $('seek').oninput = (e) => {
+    seekHold = Date.now() + 600000;
+    const t = Number(e.target.value);
+    $('seekNow').textContent = clock(t);
+    previewSeek(t, false);
+  };
+  $('seek').onchange = (e) => seekTo(Number(e.target.value));
+  for (const button of document.querySelectorAll('[data-skip]')) {
+    button.onclick = () => {
+      const max = Math.max(Number($('seek').max) - 1, 0);
+      seekTo(Math.min(Math.max(Number($('seek').value) + Number(button.dataset.skip), 0), max));
+    };
+  }
+
+  // ── Placas ──
+  const samePlaca = (a, b) => !!a && !!b && a.title === b.title && a.sub === b.sub;
+
+  function renderPlacas() {
+    $('placas').replaceChildren(...placas.map((p, i) => {
+      const active = samePlaca(state.placa, p);
+      if (confirmDelete === i) {
+        const box = el('div', 'tile');
+        const row = el('div', 'tile-confirm');
+        const yes = el('button', 'btn small danger', 'Borrar placa');
+        const no = el('button', 'btn small', 'Cancelar');
+        yes.type = no.type = 'button';
+        yes.onclick = () => { confirmDelete = -1; savePlacas(placas.filter((_, j) => j !== i)); };
+        no.onclick = () => { confirmDelete = -1; renderPlacas(); };
+        row.append(yes, no);
+        box.append(row);
+        return box;
+      }
+      const box = tile(p.title || p.sub, active ? 'En pantalla' : (p.title ? p.sub : ''), active,
+        () => setState({ placa: active ? null : p }));
+      const x = el('button', 'tile-x', '×');
+      x.type = 'button';
+      x.setAttribute('aria-label', 'Borrar placa');
+      x.onclick = () => { confirmDelete = i; renderPlacas(); };
+      box.append(x);
+      return box;
+    }));
+    $('hidePlaca').hidden = !state.placa;
+    $('onAir').textContent = state.placa ? `En pantalla: ${state.placa.title || state.placa.sub}` : 'Sin placa en pantalla';
+  }
+
+  async function savePlacas(next) {
+    try {
+      placas = await api('/placas', next);
+    } catch (e) {
+      notify('No pudimos guardar las placas. Probá de nuevo.');
+    }
+    renderPlacas();
+  }
+
+  function formPlaca() {
+    const placa = { title: $('placaTitle').value.trim(), sub: $('placaSub').value.trim() };
+    if (!placa.title && !placa.sub) { $('placaTitle').focus(); return null; }
+    return placa;
+  }
+
+  $('placaForm').onsubmit = (e) => {
+    e.preventDefault();
+    const placa = formPlaca();
+    if (placa) setState({ placa });
+  };
+  $('savePlaca').onclick = () => {
+    const placa = formPlaca();
+    if (!placa) return;
+    if (!placas.some((p) => samePlaca(p, placa))) savePlacas([...placas, placa]);
+    $('placaTitle').value = $('placaSub').value = '';
+  };
+  $('hidePlaca').onclick = () => setState({ placa: null });
+
+  // ── Sonidos ──
+  const isPlaying = (name) => !!players[name] && !players[name].paused && !players[name].ended;
+
+  function renderSounds() {
+    $('sounds').replaceChildren(...library.sounds.map((name, i) => {
+      const pad = el('button', 'pad' + (isPlaying(name) ? ' on' : ''));
+      pad.type = 'button';
+      if (i < 9) pad.append(el('span', 'key', String(i + 1)));
+      pad.append(el('span', '', stem(name)));
+      pad.onclick = () => playSound(name);
+      return pad;
+    }));
+    if (!library.sounds.length) $('sounds').append(el('div', 'hint', 'Todavía no hay sonidos cargados.'));
+  }
+
+  function playSound(name) {
+    let audio = players[name];
+    if (!audio) {
+      audio = players[name] = new Audio('/sounds/' + encodeURIComponent(name));
+      for (const ev of ['playing', 'pause', 'ended']) audio.addEventListener(ev, renderSounds);
+    }
+    audio.volume = volume;
+    audio.currentTime = 0;
+    audio.play().catch(() => notify('No pudimos reproducir ese sonido.'));
+  }
+
+  function stopSounds() {
+    for (const audio of Object.values(players)) { audio.pause(); audio.currentTime = 0; }
+  }
+
+  $('stopSounds').onclick = stopSounds;
+  $('volume').value = volume;
+  $('volume').oninput = (e) => {
+    volume = Number(e.target.value);
+    localStorage.setItem('volume', volume);
+    for (const audio of Object.values(players)) audio.volume = volume;
+  };
+
+  // ── Subidas ──
+  function upload(kind, file, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `/upload/${kind}?name=${encodeURIComponent(file.name)}`);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+      xhr.onload = () => {
+        let data = null;
+        try { data = JSON.parse(xhr.responseText); } catch (e) { /* respuesta sin JSON */ }
+        if (xhr.status === 200) resolve(data);
+        else reject(new Error((data && data.error) || `error ${xhr.status}`));
+      };
+      xhr.onerror = () => reject(new Error('se cortó la conexión'));
+      xhr.send(file);
+    });
+  }
+
+  function wireUpload(inputId, kind, hintId) {
+    const hint = $(hintId), idle = hint.textContent;
+    $(inputId).onchange = async (e) => {
+      for (const file of [...e.target.files]) {
+        try {
+          await upload(kind, file, (p) => { hint.textContent = `Subiendo ${file.name}… ${Math.round(p * 100)}%`; });
+        } catch (err) {
+          notify(`No pudimos subir ${file.name}: ${err.message}.`);
+        }
+      }
+      e.target.value = '';
+      hint.textContent = idle;
+      refreshLibrary();
+    };
+  }
+  wireUpload('videoFile', 'videos', 'videoHint');
+  wireUpload('soundFile', 'sounds', 'soundHint');
+
+  // ── Lo que viene del servidor ──
+  function renderState() {
+    renderVideos();
+    renderPreview();
+    renderPlacas();
+    $('infoToggle').setAttribute('aria-pressed', String(state.info));
+  }
+  $('infoToggle').onclick = () => setState({ info: !state.info });
+
+  async function refreshState() {
+    try {
+      const next = await api('/state');
+      setOnline(true);
+      progress = next.progress || null;
+      const key = next.boot + ':' + next.rev;
+      if (key !== stateKey) {
+        stateKey = key;
+        state = next;
+        renderState();
+      }
+      syncPreview();
+    } catch (e) {
+      setOnline(false);
+    }
+  }
+
+  async function refreshLibrary() {
+    try {
+      const next = await api('/library');
+      const key = JSON.stringify(next);
+      if (key === libraryKey) return;
+      libraryKey = key;
+      library = next;
+      renderVideos();
+      renderSounds();
+    } catch (e) { /* lo avisa refreshState */ }
+  }
+
+  const NOW_STATES = { paused: 'En pausa', stopped: 'Spotify está detenido', closed: 'Spotify está cerrado' };
+  async function refreshNow() {
+    try {
+      const now = await api('/now');
+      if (now.id) {
+        $('nowTitle').textContent = now.name;
+        $('nowArtist').textContent = now.state === 'playing' ? now.artist : `${now.artist} · ${NOW_STATES[now.state] || now.state}`;
+      } else {
+        $('nowTitle').textContent = NOW_STATES[now.state] || 'Sin datos de Spotify';
+        $('nowArtist').textContent = '';
+      }
+    } catch (e) { /* lo avisa refreshState */ }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.matches('input') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^[1-9]$/.test(e.key)) {
+      const name = library.sounds[Number(e.key) - 1];
+      if (name) playSound(name);
+    }
+    if (e.key === 'Escape') stopSounds();
+  });
+
+  api('/placas').then((list) => { placas = list; renderPlacas(); }).catch(() => {});
+  renderState(); renderSounds();
+  refreshState(); setInterval(refreshState, 1000);
+  refreshLibrary(); setInterval(refreshLibrary, 4000);
+  refreshNow(); setInterval(refreshNow, 2000);
+</script>
+</body>
+</html>

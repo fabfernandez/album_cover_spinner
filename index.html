@@ -4,18 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Now Spinning</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/fonts/fonts.css">
 <style>
-  :root { --size: min(72vh, 72vw); --spin: 8s; }
+  :root { --size: min(72vh, 72vw); --spin: 8s; --navy: #081F46; --magenta: #EC3DA3; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: #000; color: #fff; overflow: hidden;
-    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; cursor: none; }
+    font-family: "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif; cursor: none; }
 
   /* fondo: la tapa desenfocada */
   .bg { position: fixed; inset: -10%; background-size: cover; background-position: center;
     filter: blur(60px) brightness(.45) saturate(1.4); transition: opacity 1.2s ease; }
   .bg.b { opacity: 0; }
 
-  .stage { position: relative; height: 100%; display: flex; flex-direction: column;
+  /* fondo: el video que eligió el control, encima de la tapa desenfocada. Va un
+     poco oscurecido para que el disco y el texto se lean. */
+  .bgvideo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1;
+    filter: brightness(.72); opacity: 0; transition: opacity 1s ease; }
+  .has-video .bgvideo { opacity: 1; }
+  /* fondo: un video de YouTube. El reproductor va agrandado para que el título
+     y el logo de YouTube queden fuera de la pantalla. */
+  .bgyt { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none;
+    opacity: 0; transition: opacity 1s ease; }
+  .has-yt .bgyt { opacity: 1; }
+  .bgyt iframe { position: absolute; left: 50%; top: 50%; border: 0;
+    width: max(100vw, 177.78vh); height: max(100vh, 56.25vw); transform: translate(-50%, -50%) scale(1.2); }
+
+  .stage { position: relative; z-index: 3; height: 100%; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 4vh; }
 
   /* vinilo */
@@ -42,20 +57,67 @@
 
   .info { text-align: center; max-width: 90vw; text-shadow: 0 2px 20px rgba(0,0,0,.6);
     transition: opacity .6s ease; }
-  .title { font-size: clamp(22px, 4.2vh, 56px); font-weight: 800; letter-spacing: -.01em;
+  /* El padding lateral es para que el recorte no se coma la inclinación de la itálica. */
+  .title { font-family: "Rubik", "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font-style: italic; font-weight: 700; font-size: clamp(22px, 4.2vh, 56px); padding: 0 .12em;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .artist { font-size: clamp(16px, 2.6vh, 34px); opacity: .75; margin-top: .6vh;
+  .artist { font-size: clamp(16px, 2.6vh, 34px); font-weight: 500; opacity: .75; margin-top: .6vh;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hide-info .info { display: none; }
   .hide-info { --size: min(85vh, 85vw); }
 
-  .msg { position: fixed; bottom: 2vh; width: 100%; text-align: center; opacity: .5; font-size: 14px; }
+  /* Con un video de YouTube de fondo, el video es lo principal: el disco se
+     achica y va abajo a la derecha, con el tema a su izquierda. El cambio de
+     lugar se hace con un fundido (el nombre distinto de la animación es lo
+     que la hace arrancar de nuevo al entrar y al salir). */
+  .stage { animation: stage-in .9s ease both; }
+  .has-yt, .has-yt.hide-info { --size: 24vh; }
+  .has-yt .stage { position: fixed; inset: auto 4vh 4vh auto; height: auto; flex-direction: row;
+    gap: 2.6vh; animation-name: stage-in-corner; }
+  .has-yt .disc { box-shadow: 0 1.5vh 5vh rgba(0,0,0,.7), 0 0 0 calc(var(--size) * .012) #111; }
+  .has-yt .info { order: -1; text-align: right; max-width: 46vw; text-shadow: 0 2px 14px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.7); }
+  .has-yt .title { font-size: clamp(18px, 3.4vh, 44px); }
+  .has-yt .artist { font-size: clamp(14px, 2.3vh, 30px); opacity: .9; }
+  /* una franja oscura abajo, para que el tema se lea sobre cualquier video */
+  .has-yt .scrim { inset: 0; height: auto;
+    background: linear-gradient(rgba(0,0,0,.6), transparent 24vh), linear-gradient(to top, rgba(0,0,0,.6), transparent 34vh); }
+  @keyframes stage-in { from { opacity: 0; } }
+  @keyframes stage-in-corner { from { opacity: 0; } }
+
+  /* el cartel del evento: el wordmark de Cutback y la etiqueta, arriba a la
+     izquierda. La franja oscura de atrás es para que se lea sobre cualquier
+     tapa o video; al wordmark no se le pone sombra. */
+  .scrim { position: fixed; inset: 0 0 auto 0; height: 24vh; z-index: 2; pointer-events: none;
+    background: linear-gradient(rgba(0,0,0,.6), transparent); }
+  .brand { position: fixed; z-index: 6; top: 3.6vh; left: 4vh; display: flex; align-items: center; gap: 2.2vh; }
+  .wordmark { display: block; height: 5.2vh; }
+  .tag { background: var(--magenta); color: #fff; font-weight: 700; font-size: 2.7vh; letter-spacing: .08em;
+    text-transform: uppercase; white-space: nowrap; padding: .8vh 2vh; border-radius: 99vh; }
+  /* En una pantalla más angosta que 16:9 (un proyector 4:3, una MacBook) va apilado, para no rozar el disco. */
+  @media (max-aspect-ratio: 17/10) { .brand { flex-direction: column; align-items: flex-start; gap: 1.4vh; } }
+
+  /* placa: tapa toda la pantalla, menos el cartel */
+  .placa { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3vh; padding: 16vh 7vw 10vh; overflow: hidden;
+    text-align: center; background: var(--navy); opacity: 0; visibility: hidden;
+    transition: opacity .5s ease, visibility 0s .5s; }
+  .show-placa .placa { opacity: 1; visibility: visible; transition: opacity .5s ease; }
+  .placa-title { font-family: "Rubik", "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font-style: italic; font-weight: 700; font-size: 15vh; line-height: 1.05; max-width: 100%;
+    padding: 0 .1em; text-wrap: balance; }
+  .placa-sub { font-size: 4.6vh; font-weight: 500; opacity: .85; max-width: 100%; text-wrap: balance; }
+  .placa-title:empty, .placa-sub:empty { display: none; }
+
+  .msg { position: fixed; z-index: 7; bottom: 2vh; width: 100%; text-align: center; opacity: .5; font-size: 14px; }
 
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
   <div class="bg a" id="bgA"></div><div class="bg b" id="bgB"></div>
+  <video class="bgvideo" id="bgVideo" muted loop playsinline preload="auto"></video>
+  <div class="bgyt" id="bgYt"></div>
+  <div class="scrim"></div>
   <div class="stage">
     <div class="disc">
       <div class="cover a" id="cvA"></div><div class="cover b" id="cvB"></div>
@@ -63,9 +125,16 @@
     </div>
     <div class="info"><div class="title" id="title">Esperando a Spotify…</div><div class="artist" id="artist"></div></div>
   </div>
+  <div class="placa" id="placa"><div class="placa-title" id="placaTitle"></div><div class="placa-sub" id="placaSub"></div></div>
+  <div class="brand">
+    <!-- Si el archivo no está, se saca la imagen y queda la etiqueta sola. -->
+    <img class="wordmark" src="/cutback-wordmark.svg" alt="Cutback" onerror="this.remove()">
+    <span class="tag">Surf Meetup</span>
+  </div>
   <div class="msg" id="msg"></div>
 <script>
   // Teclas: F = pantalla completa · T = mostrar/ocultar texto · ↑/↓ = velocidad de giro
+  // El video de fondo y las placas se manejan desde /control.
   let current = null, front = 'A', spin = 8;
   const $ = id => document.getElementById(id);
 
@@ -102,6 +171,138 @@
     }
   }
 
+  // ── Lo que manda el control: video de fondo, placa y si se ve el tema ──
+  let stateKey = null, video = null, info = true, clearVideo = 0, seekN = null;
+  const bgVideo = $('bgVideo');
+  // El video aparece recién cuando arranca, y si falla vuelve la tapa.
+  // (El `if` es porque un video en loop vuelve a avisar `playing` en cada vuelta,
+  // también durante el fundido de salida.)
+  bgVideo.addEventListener('playing', () => { if (video) document.body.classList.add('has-video'); });
+  bgVideo.addEventListener('error', () => document.body.classList.remove('has-video'));
+
+  function applyVideo(name) {
+    clearTimeout(clearVideo);
+    document.body.classList.remove('has-video');
+    if (!name) {
+      // Se descarga después del fundido, para que no corte en negro.
+      clearVideo = setTimeout(() => { bgVideo.removeAttribute('src'); bgVideo.load(); }, 1100);
+      return;
+    }
+    bgVideo.src = '/videos/' + encodeURIComponent(name);
+    bgVideo.play().catch(() => {});
+  }
+
+  // ── Fondo de YouTube: el reproductor oficial (IFrame Player API), sin sonido y en loop ──
+  let youtube = null, ytKey = '', ytPlayer = null, ytApi = null, clearYt = 0;
+
+  function loadYouTubeApi() {
+    if (!ytApi) ytApi = new Promise((resolve, reject) => {
+      window.onYouTubeIframeAPIReady = resolve;
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.onerror = () => { ytApi = null; reject(new Error('sin YouTube')); };
+      document.head.append(script);
+    });
+    return ytApi;
+  }
+
+  // Le cuenta al control si el video arrancó o falló: él no ve esta pantalla.
+  function reportYouTube(id, status, code) {
+    fetch('/state', { method: 'POST', body: JSON.stringify({ bgStatus: { id, status, code: code || 0 } }) }).catch(() => {});
+  }
+
+  function removeYouTube() {
+    if (ytPlayer) { try { ytPlayer.destroy(); } catch (e) { /* ya no estaba */ } ytPlayer = null; }
+    $('bgYt').replaceChildren();
+  }
+
+  async function applyYouTube(yt) {
+    clearTimeout(clearYt);
+    document.body.classList.remove('has-yt');
+    // Se saca después del fundido, para que no corte en negro.
+    if (!yt) { clearYt = setTimeout(removeYouTube, 1100); return; }
+    removeYouTube();
+    try { await loadYouTubeApi(); } catch (e) { return reportYouTube(yt.id, 'error', 0); }
+    if (youtube !== yt) return;   // el control cambió el fondo mientras cargaba
+    const holder = document.createElement('div');
+    $('bgYt').append(holder);
+    let reported = false;
+    ytPlayer = new YT.Player(holder, {
+      width: '100%', height: '100%', videoId: yt.id,
+      playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1,
+        iv_load_policy: 3, loop: 1, playlist: yt.id, start: yt.start },
+      events: {
+        onReady: (e) => { e.target.mute(); e.target.playVideo(); },
+        onStateChange: (e) => {
+          if (e.data === YT.PlayerState.PLAYING) {
+            // Sin subtítulos: algunos videos los traen prendidos. No está en la
+            // documentación del reproductor, así que si no existe no pasa nada.
+            try { e.target.unloadModule('captions'); } catch (err) { /* sin ese módulo */ }
+            document.body.classList.add('has-yt');
+            if (!reported) { reported = true; reportYouTube(yt.id, 'playing'); }
+          }
+          // Por si el loop del reproductor no engancha: al terminar, de nuevo.
+          if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(yt.start); e.target.playVideo(); }
+        },
+        onError: (e) => { document.body.classList.remove('has-yt'); reportYouTube(yt.id, 'error', e.data); },
+      },
+    });
+  }
+
+  // ── Posición del video de fondo: se le cuenta al control y se salta adonde él pida ──
+  function bgProgress() {
+    if (video && bgVideo.readyState > 0) return { key: 'v:' + video, t: bgVideo.currentTime, d: bgVideo.duration || 0 };
+    if (youtube && ytPlayer && ytPlayer.getCurrentTime) return { key: 'yt:' + youtube.id, t: ytPlayer.getCurrentTime() || 0, d: ytPlayer.getDuration() || 0 };
+    return null;
+  }
+  setInterval(() => {
+    const p = bgProgress();
+    if (p) fetch('/progress', { method: 'POST', body: JSON.stringify(p) }).catch(() => {});
+  }, 1000);
+
+  // Después de saltar se le pide que siga: que un salto no lo deje en pausa.
+  function seekBackground(t) {
+    if (video) { bgVideo.currentTime = t; bgVideo.play().catch(() => {}); }
+    else if (youtube && ytPlayer && ytPlayer.seekTo) { ytPlayer.seekTo(t, true); ytPlayer.playVideo(); }
+  }
+
+  // Achica el título de la placa hasta que entre: el texto lo escribe alguien
+  // en el control y puede ser largo.
+  function fitPlaca() {
+    const box = $('placa'), title = $('placaTitle');
+    let size = 15;
+    title.style.fontSize = size + 'vh';
+    while (size > 4 && (box.scrollHeight > box.clientHeight || title.scrollWidth > title.clientWidth)) {
+      size -= .5;
+      title.style.fontSize = size + 'vh';
+    }
+  }
+
+  function applyState(s) {
+    if (s.video !== video) { video = s.video; applyVideo(video); }
+    const key = s.youtube ? s.youtube.id + ':' + s.youtube.start : '';
+    if (key !== ytKey) { ytKey = key; youtube = s.youtube || null; applyYouTube(youtube); }
+    if (s.placa) {
+      $('placaTitle').textContent = s.placa.title;
+      $('placaSub').textContent = s.placa.sub;
+      fitPlaca();
+    }
+    document.body.classList.toggle('show-placa', !!s.placa);
+    if (s.info !== info) { info = s.info; document.body.classList.toggle('hide-info', !info); }
+    // El primer estado que llega sólo fija el contador: un salto viejo no se repite al recargar.
+    if (s.seek) { if (seekN !== null && s.seek.n !== seekN) seekBackground(s.seek.t); seekN = s.seek.n; }
+  }
+
+  async function pollState() {
+    try {
+      const s = await (await fetch('/state', { cache: 'no-store' })).json();
+      const key = s.boot + ':' + s.rev;
+      if (key === stateKey) return;
+      stateKey = key;
+      applyState(s);
+    } catch (e) { /* un server.py viejo no tiene /state: la pantalla sigue como antes */ }
+  }
+
   document.addEventListener('keydown', e => {
     const k = e.key.toLowerCase();
     if (k === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -111,8 +312,10 @@
     document.documentElement.style.setProperty('--spin', spin + 's');
   });
   document.addEventListener('dblclick', () => document.documentElement.requestFullscreen());
+  window.addEventListener('resize', () => { if (document.body.classList.contains('show-placa')) fitPlaca(); });
 
   poll(); setInterval(poll, 1500);
+  pollState(); setInterval(pollState, 500);
 </script>
 </body>
 </html>
