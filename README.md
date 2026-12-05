@@ -37,7 +37,7 @@ Todo lo que se toca en el control se ve en la pantalla en menos de un segundo.
 | Sección | Qué hace |
 |---------|----------|
 | **Ahora suena** | Muestra el tema y permite ocultar o mostrar el tema y el artista en la pantalla |
-| **Fondo** | Elige qué va detrás del disco: la tapa desenfocada (el fondo de siempre), un archivo de video o un video de YouTube, en loop y sin sonido |
+| **Fondo** | Elige qué va detrás del disco: la tapa desenfocada (el fondo de siempre), un archivo de video o un video de YouTube, en loop y sin sonido. Con un video de fondo aparece una miniatura que sigue a la pantalla, con una barra y botones para adelantarlo o atrasarlo |
 | **Placas** | Tapa la pantalla con un cartel de título y bajada. Hay placas guardadas y se puede escribir una en el momento; «Guardar» la suma a la lista |
 | **Sonidos** | Botonera de efectos. Suenan en la ventana del control, así que salen por el mismo audio que la música |
 
@@ -52,7 +52,7 @@ Esas carpetas no van al repo: los archivos hay que llevarlos a la compu que se u
 
 ### Video de YouTube
 
-En **Fondo**, pegá el link y tocá «Poner de fondo». Si el link trae el momento (`&t=90s`), arranca desde ahí. Dos cosas a saber:
+En **Fondo**, pegá el link y tocá «Poner de fondo». Con YouTube de fondo el video pasa a ser lo principal: el disco se achica y va abajo a la derecha. Si el link trae el momento (`&t=90s`), arranca desde ahí. Dos cosas a saber:
 
 - Necesita internet todo el tiempo, y YouTube puede pasar publicidad antes del video.
 - No todos los videos se dejan: hay dueños que no permiten reproducirlos fuera de YouTube. En ese caso el control dice «Este video no se puede insertar» y la pantalla se queda con la tapa de fondo. Conviene probar el link antes del evento.
@@ -78,7 +78,7 @@ En el control:
 ## Cómo funciona
 
 - `server.py` le pregunta a Spotify qué está sonando (tema, artista, álbum y URL de la tapa) y lo devuelve en `/now`. En macOS lo hace por AppleScript; en Linux, por MPRIS (D-Bus) con `busctl`, que viene con systemd.
-- También guarda lo que eligió el control (el video de fondo, la placa y si se ve el tema) y lo devuelve en `/state`.
+- También guarda lo que eligió el control (el video de fondo, la placa y si se ve el tema) y lo devuelve en `/state`, junto con la posición del video, que la pantalla le manda una vez por segundo a `/progress`.
 - `index.html` es la pantalla: consulta `/now` cada 1,5 segundos y `/state` dos veces por segundo. Muestra la tapa girando con efecto de vinilo; cuando cambia el tema, la tapa cambia con un fundido, y si pausás, el disco se frena.
 - `control.html` es el control: le manda los cambios al servidor y reproduce los sonidos.
 - El servidor escucha sólo en esta compu (`127.0.0.1`): la pantalla y el control se abren en el mismo equipo.

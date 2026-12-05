@@ -8,11 +8,13 @@ mostrar: el video de fondo y la placa.
 Uso:  python3 server.py   ->  pantalla en http://localhost:8765, control en /control
 """
 import json
+import math
 import os
 import platform
 import re
 import subprocess
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -44,9 +46,14 @@ PLACAS_FILE = HERE / "placas.json"
 # pantalla se da cuenta de que el servidor se reinició y vuelve a aplicar todo.
 # El fondo es un archivo de videos/ (`video`) o un video de YouTube (`youtube`), nunca
 # los dos. `bgStatus` es lo que la pantalla cuenta del video de YouTube: si arrancó o falló.
+# `seek` es el salto que pidió el control: `n` sube con cada pedido, así la pantalla
+# distingue uno nuevo de uno que ya aplicó.
 STATE = {"boot": uuid.uuid4().hex[:8], "rev": 0, "video": None, "youtube": None,
-         "bgStatus": None, "placa": None, "info": True}
+         "bgStatus": None, "placa": None, "info": True, "seek": {"t": 0.0, "n": 0}}
 STATE_LOCK = threading.Lock()
+# Por dónde va el video de fondo, según la pantalla (lo manda una vez por segundo).
+# Va aparte del estado: no es una decisión del control y no tiene que subir `rev`.
+PROGRESS = {"key": "", "t": 0.0, "d": 0.0, "at": 0.0}
 
 APPLESCRIPT = f'''
 if application "Spotify" is running then
@@ -236,13 +243,41 @@ def update_state(patch):
             STATE["placa"] = clean_placa(patch["placa"])
         if "info" in patch:
             STATE["info"] = bool(patch["info"])
+        if "seek" in patch:
+            t = as_seconds(patch["seek"])
+            if t is None:
+                return "posición inválida"
+            STATE["seek"] = {"t": t, "n": STATE["seek"]["n"] + 1}
         STATE["rev"] += 1
     return None
 
 
-def state_copy():
+def as_seconds(raw):
+    """Un número de segundos válido (finito y no negativo), o None."""
+    try:
+        t = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return t if math.isfinite(t) and t >= 0 else None
+
+
+def update_progress(data):
+    if not isinstance(data, dict):
+        return "se esperaba un objeto"
+    t, d = as_seconds(data.get("t")), as_seconds(data.get("d"))
+    if t is None or d is None:
+        return "posición inválida"
     with STATE_LOCK:
-        return dict(STATE)
+        PROGRESS.update(key=str(data.get("key") or "")[:200], t=t, d=d, at=time.time())
+    return None
+
+
+def state_copy():
+    """El estado, más por dónde va el video y hace cuánto lo contó la pantalla."""
+    with STATE_LOCK:
+        progress = {"key": PROGRESS["key"], "t": PROGRESS["t"], "d": PROGRESS["d"],
+                    "age": round(time.time() - PROGRESS["at"], 1)}
+        return dict(STATE, progress=progress)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -278,6 +313,11 @@ class Handler(BaseHTTPRequestHandler):
             if err:
                 return self.send_json({"error": err}, 400)
             return self.send_json(state_copy())
+        if path == "/progress":
+            err = update_progress(self.read_json())
+            if err:
+                return self.send_json({"error": err}, 400)
+            return self.send_json({})
         if path == "/placas":
             data = self.read_json()
             if not isinstance(data, list):

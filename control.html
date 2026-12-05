@@ -67,6 +67,7 @@
   .tile-x { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 8px; border: 0;
     background: none; color: var(--muted); font-size: 18px; line-height: 1; }
   .tile-x:hover { background: rgba(255,255,255,.14); color: #fff; }
+  #placas .tile-main { padding-right: 34px; }   /* lugar para la × */
   .tile-confirm { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; }
 
   .form { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 10px; }
@@ -77,16 +78,26 @@
   input[type="text"]::placeholder { color: rgba(255,255,255,.4); }
   input[type="text"]:focus, .btn:focus-visible, .tile-main:focus-visible, .pad:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
+  .preview { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 14px; align-items: center; }
+  @media (max-width: 720px) { .preview { grid-template-columns: minmax(0, 1fr); } }
+  .preview-frame { aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+  .preview-frame video, .preview-frame iframe { width: 100%; height: 100%; display: block; object-fit: cover; border: 0; pointer-events: none; }
+  .preview-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .preview-time { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .skip { display: flex; gap: 8px; flex-wrap: wrap; }
+
   .pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
   .pad { position: relative; min-height: 84px; border-radius: 14px; border: 1.5px solid var(--line);
     background: rgba(38,132,242,.16); padding: 12px; font-weight: 700; text-align: center;
     display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
+  .pads .hint { grid-column: 1 / -1; }
   .pad:hover { background: rgba(38,132,242,.28); }
   .pad:active { transform: scale(.97); }
   .pad.on { border-color: var(--magenta); background: rgba(236,61,163,.3); }
   .key { position: absolute; top: 6px; left: 8px; font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
   .volume { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
   input[type="range"] { accent-color: var(--blue); width: 150px; }
+  input[type="range"].seek { width: 100%; }
 
   .notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 5; max-width: 90vw;
     background: #F0524B; color: #fff; font-weight: 600; padding: 12px 18px; border-radius: 12px;
@@ -123,6 +134,20 @@
         <input type="text" id="ytLink" placeholder="Link de YouTube" autocomplete="off" inputmode="url">
         <button class="btn primary" type="submit">Poner de fondo</button>
       </form>
+      <div class="preview" id="preview" hidden>
+        <div class="preview-frame" id="previewFrame"></div>
+        <div class="preview-side">
+          <div class="preview-time"><span id="seekNow">0:00</span> / <span id="seekTotal">0:00</span></div>
+          <input class="seek" type="range" id="seek" min="0" max="0" step="1" value="0" aria-label="Posición del video">
+          <div class="skip">
+            <button class="btn small" type="button" data-skip="-60">−1 min</button>
+            <button class="btn small" type="button" data-skip="-10">−10 s</button>
+            <button class="btn small" type="button" data-skip="10">+10 s</button>
+            <button class="btn small" type="button" data-skip="60">+1 min</button>
+          </div>
+          <div class="hint" id="previewHint"></div>
+        </div>
+      </div>
       <div class="hint" id="videoHint">El video va de fondo, en loop y sin sonido. También podés copiar archivos a la carpeta videos/. Un link de YouTube necesita internet todo el tiempo.</div>
     </section>
 
@@ -247,6 +272,104 @@
     localStorage.setItem('ytLink', link);
     setState({ youtube: link });
   };
+
+  // ── Vista previa del fondo y posición ──
+  // La pantalla manda por dónde va el video; acá se ve una miniatura que la
+  // sigue, y lo que se mueva en la barra se aplica en la pantalla.
+  let progress = null, previewKey = '', previewVideo = null, previewYt = null, ytApi = null, seekHold = 0;
+  const bgKey = () => (state.video ? 'v:' + state.video : state.youtube ? 'yt:' + state.youtube.id : '');
+  const clock = (secs) => {
+    const s = Math.max(0, Math.floor(secs || 0)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    const ss = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+  };
+
+  function loadYouTubeApi() {
+    if (!ytApi) ytApi = new Promise((resolve, reject) => {
+      window.onYouTubeIframeAPIReady = resolve;
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.onerror = () => { ytApi = null; reject(new Error('sin YouTube')); };
+      document.head.append(script);
+    });
+    return ytApi;
+  }
+
+  function renderPreview() {
+    const key = bgKey();
+    if (key === previewKey) return;
+    previewKey = key;
+    if (previewYt) { try { previewYt.destroy(); } catch (e) { /* ya no estaba */ } previewYt = null; }
+    previewVideo = null;
+    $('previewFrame').replaceChildren();
+    $('preview').hidden = !key;
+    if (state.video) {
+      previewVideo = el('video');
+      previewVideo.muted = true;
+      previewVideo.loop = true;
+      previewVideo.playsInline = true;
+      previewVideo.src = '/videos/' + encodeURIComponent(state.video);
+      $('previewFrame').append(previewVideo);
+      previewVideo.play().catch(() => {});
+    } else if (state.youtube) {
+      const yt = state.youtube, holder = el('div');
+      $('previewFrame').append(holder);
+      loadYouTubeApi().then(() => {
+        if (previewKey !== key) return;
+        previewYt = new YT.Player(holder, {
+          width: '100%', height: '100%', videoId: yt.id,
+          playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, start: yt.start },
+          events: { onReady: (e) => { e.target.mute(); e.target.playVideo(); } },
+        });
+      }).catch(() => {});
+    }
+  }
+
+  const previewTime = () => (previewVideo ? previewVideo.currentTime
+    : previewYt && previewYt.getCurrentTime ? previewYt.getCurrentTime() : null);
+  function previewSeek(t, final) {
+    if (previewVideo) previewVideo.currentTime = t;
+    else if (previewYt && previewYt.seekTo) previewYt.seekTo(t, final);
+  }
+
+  function syncPreview() {
+    const key = bgKey();
+    const live = !!progress && progress.key === key && progress.age < 5;
+    $('previewHint').textContent = key && !live ? 'Sin datos de la pantalla. Fijate que esté abierta.' : '';
+    // Mientras se arrastra la barra (y un par de segundos después) no se pisa lo que eligió la persona.
+    if (!live || Date.now() < seekHold) return;
+    // La pantalla avisa una vez por segundo y el video sigue corriendo: se le
+    // suma lo que pasó desde el aviso, para no mostrar la posición atrasada.
+    let t = progress.t + progress.age;
+    if (progress.d > 0) t = state.video ? t % progress.d : Math.min(t, progress.d);
+    $('seek').max = Math.floor(progress.d);
+    $('seek').value = Math.floor(t);
+    $('seekNow').textContent = clock(t);
+    $('seekTotal').textContent = clock(progress.d);
+    const mine = previewTime();
+    if (mine !== null && Math.abs(mine - t) > 2) previewSeek(t, true);
+  }
+
+  function seekTo(t) {
+    seekHold = Date.now() + 2500;
+    $('seek').value = Math.floor(t);
+    $('seekNow').textContent = clock(t);
+    previewSeek(t, true);
+    setState({ seek: t });
+  }
+  $('seek').oninput = (e) => {
+    seekHold = Date.now() + 600000;
+    const t = Number(e.target.value);
+    $('seekNow').textContent = clock(t);
+    previewSeek(t, false);
+  };
+  $('seek').onchange = (e) => seekTo(Number(e.target.value));
+  for (const button of document.querySelectorAll('[data-skip]')) {
+    button.onclick = () => {
+      const max = Math.max(Number($('seek').max) - 1, 0);
+      seekTo(Math.min(Math.max(Number($('seek').value) + Number(button.dataset.skip), 0), max));
+    };
+  }
 
   // ── Placas ──
   const samePlaca = (a, b) => !!a && !!b && a.title === b.title && a.sub === b.sub;
@@ -383,6 +506,7 @@
   // ── Lo que viene del servidor ──
   function renderState() {
     renderVideos();
+    renderPreview();
     renderPlacas();
     $('infoToggle').setAttribute('aria-pressed', String(state.info));
   }
@@ -392,11 +516,14 @@
     try {
       const next = await api('/state');
       setOnline(true);
+      progress = next.progress || null;
       const key = next.boot + ':' + next.rev;
-      if (key === stateKey) return;
-      stateKey = key;
-      state = next;
-      renderState();
+      if (key !== stateKey) {
+        stateKey = key;
+        state = next;
+        renderState();
+      }
+      syncPreview();
     } catch (e) {
       setOnline(false);
     }

@@ -172,7 +172,7 @@
   }
 
   // ── Lo que manda el control: video de fondo, placa y si se ve el tema ──
-  let stateKey = null, video = null, info = true, clearVideo = 0;
+  let stateKey = null, video = null, info = true, clearVideo = 0, seekN = null;
   const bgVideo = $('bgVideo');
   // El video aparece recién cuando arranca, y si falla vuelve la tapa.
   // (El `if` es porque un video en loop vuelve a avisar `playing` en cada vuelta,
@@ -249,6 +249,23 @@
     });
   }
 
+  // ── Posición del video de fondo: se le cuenta al control y se salta adonde él pida ──
+  function bgProgress() {
+    if (video && bgVideo.readyState > 0) return { key: 'v:' + video, t: bgVideo.currentTime, d: bgVideo.duration || 0 };
+    if (youtube && ytPlayer && ytPlayer.getCurrentTime) return { key: 'yt:' + youtube.id, t: ytPlayer.getCurrentTime() || 0, d: ytPlayer.getDuration() || 0 };
+    return null;
+  }
+  setInterval(() => {
+    const p = bgProgress();
+    if (p) fetch('/progress', { method: 'POST', body: JSON.stringify(p) }).catch(() => {});
+  }, 1000);
+
+  // Después de saltar se le pide que siga: que un salto no lo deje en pausa.
+  function seekBackground(t) {
+    if (video) { bgVideo.currentTime = t; bgVideo.play().catch(() => {}); }
+    else if (youtube && ytPlayer && ytPlayer.seekTo) { ytPlayer.seekTo(t, true); ytPlayer.playVideo(); }
+  }
+
   // Achica el título de la placa hasta que entre: el texto lo escribe alguien
   // en el control y puede ser largo.
   function fitPlaca() {
@@ -272,6 +289,8 @@
     }
     document.body.classList.toggle('show-placa', !!s.placa);
     if (s.info !== info) { info = s.info; document.body.classList.toggle('hide-info', !info); }
+    // El primer estado que llega sólo fija el contador: un salto viejo no se repite al recargar.
+    if (s.seek) { if (seekN !== null && s.seek.n !== seekN) seekBackground(s.seek.t); seekN = s.seek.n; }
   }
 
   async function pollState() {
