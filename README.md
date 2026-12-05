@@ -50,3 +50,8 @@ En Linux no hay que dar ningún permiso.
 - Si la página dice **"Sin conexión con server.py"**, el servidor no está corriendo: volvé a ejecutar el paso 2.
 - Si dice **"Spotify está cerrado"**, abrí la app de Spotify.
 - Si el puerto 8765 está ocupado, cambiá `PORT` en `server.py` y usá ese número en la URL.
+
+## Créditos
+
+- Fuentes: [Inter](https://rsms.me/inter/) y [Rubik](https://fonts.google.com/specimen/Rubik), las dos con SIL Open Font License. Van en `fonts/` para no depender de un CDN.
+- El isotipo del centro del disco es el de [Cutback](https://cutback.surf).

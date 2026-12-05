@@ -14,7 +14,13 @@ HERE = Path(__file__).parent
 SEP = "|||"
 PLAYER = "spotify"  # Linux: el nombre MPRIS del reproductor (org.mpris.MediaPlayer2.<PLAYER>)
 # Los archivos que la página puede pedir, además de sí misma.
-STATIC = {"/cutback-mark.svg": "image/svg+xml"}
+STATIC = {
+    "/cutback-mark.svg": "image/svg+xml",
+    "/fonts/inter-latin.woff2": "font/woff2",
+    "/fonts/inter-latin-ext.woff2": "font/woff2",
+    "/fonts/rubik-italic-latin.woff2": "font/woff2",
+    "/fonts/rubik-italic-latin-ext.woff2": "font/woff2",
+}
 
 APPLESCRIPT = f'''
 if application "Spotify" is running then
