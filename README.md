@@ -37,7 +37,7 @@ Todo lo que se toca en el control se ve en la pantalla en menos de un segundo.
 | Sección | Qué hace |
 |---------|----------|
 | **Ahora suena** | Muestra el tema y permite ocultar o mostrar el tema y el artista en la pantalla |
-| **Fondo** | Elige qué va detrás del disco: la tapa desenfocada (el fondo de siempre) o un video, en loop y sin sonido |
+| **Fondo** | Elige qué va detrás del disco: la tapa desenfocada (el fondo de siempre), un archivo de video o un video de YouTube, en loop y sin sonido |
 | **Placas** | Tapa la pantalla con un cartel de título y bajada. Hay placas guardadas y se puede escribir una en el momento; «Guardar» la suma a la lista |
 | **Sonidos** | Botonera de efectos. Suenan en la ventana del control, así que salen por el mismo audio que la música |
 
@@ -49,6 +49,13 @@ Se suben desde el control («Subir video», «Subir sonido») o se copian a mano
 - Sonidos: `.mp3`, `.wav`, `.ogg`, `.m4a`
 
 Esas carpetas no van al repo: los archivos hay que llevarlos a la compu que se use en el evento. Las placas guardadas sí viajan, en `placas.json`.
+
+### Video de YouTube
+
+En **Fondo**, pegá el link y tocá «Poner de fondo». Si el link trae el momento (`&t=90s`), arranca desde ahí. Dos cosas a saber:
+
+- Necesita internet todo el tiempo, y YouTube puede pasar publicidad antes del video.
+- No todos los videos se dejan: hay dueños que no permiten reproducirlos fuera de YouTube. En ese caso el control dice «Este video no se puede insertar» y la pantalla se queda con la tapa de fondo. Conviene probar el link antes del evento.
 
 ## Teclas
 

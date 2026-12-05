@@ -70,6 +70,7 @@
   .tile-confirm { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; }
 
   .form { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 10px; }
+  .form.yt { grid-template-columns: 1fr auto; }
   @media (max-width: 720px) { .form { grid-template-columns: 1fr 1fr; } }
   input[type="text"] { min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line);
     background: rgba(0,0,0,.25); min-width: 0; }
@@ -118,7 +119,11 @@
         <label class="btn small">Subir video<input type="file" id="videoFile" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.mov,.webm" multiple hidden></label>
       </div>
       <div class="grid" id="videos"></div>
-      <div class="hint" id="videoHint">El video va de fondo, en loop y sin sonido. También podés copiar archivos a la carpeta videos/.</div>
+      <form class="form yt" id="ytForm">
+        <input type="text" id="ytLink" placeholder="Link de YouTube" autocomplete="off" inputmode="url">
+        <button class="btn primary" type="submit">Poner de fondo</button>
+      </form>
+      <div class="hint" id="videoHint">El video va de fondo, en loop y sin sonido. También podés copiar archivos a la carpeta videos/. Un link de YouTube necesita internet todo el tiempo.</div>
     </section>
 
     <section class="card">
@@ -162,7 +167,7 @@
   };
   const stem = (name) => name.replace(/\.[^.]+$/, '');
 
-  let state = { video: null, placa: null, info: true };
+  let state = { video: null, youtube: null, bgStatus: null, placa: null, info: true };
   let library = { videos: [], sounds: [] };
   let placas = [];
   let confirmDelete = -1;
@@ -199,7 +204,7 @@
       stateKey = state.boot + ':' + state.rev;
       renderState();
     } catch (e) {
-      notify('No pudimos aplicar el cambio. Probá de nuevo.');
+      notify(`No pudimos aplicar el cambio: ${e.message}.`);
     }
   }
 
@@ -214,13 +219,34 @@
     return box;
   }
 
-  function renderVideos() {
-    const onAir = (name) => (state.video === name ? 'En pantalla' : '');
-    $('videos').replaceChildren(
-      tile('Tapa del disco', onAir(null) || 'El fondo de siempre', state.video === null, () => setState({ video: null })),
-      ...library.videos.map((name) => tile(stem(name), onAir(name) || 'Video', state.video === name, () => setState({ video: name }))),
-    );
+  // Lo que la pantalla contó del video de YouTube. Los códigos son los del reproductor.
+  function youtubeStatus() {
+    const st = state.bgStatus;
+    if (!st) return 'Cargando…';
+    if (st.status === 'playing') return 'En pantalla';
+    if (st.code === 101 || st.code === 150) return 'Este video no se puede insertar';
+    if (st.code === 100) return 'El video no existe o es privado';
+    return 'No pudimos reproducirlo';
   }
+
+  function renderVideos() {
+    const cover = !state.video && !state.youtube;
+    const tiles = [
+      tile('Tapa del disco', cover ? 'En pantalla' : 'El fondo de siempre', cover, () => setState({ video: null })),
+      ...library.videos.map((name) => tile(stem(name), state.video === name ? 'En pantalla' : 'Video', state.video === name, () => setState({ video: name }))),
+    ];
+    if (state.youtube) tiles.push(tile('YouTube', youtubeStatus(), true, () => {}));
+    $('videos').replaceChildren(...tiles);
+  }
+
+  $('ytLink').value = localStorage.getItem('ytLink') || '';
+  $('ytForm').onsubmit = (e) => {
+    e.preventDefault();
+    const link = $('ytLink').value.trim();
+    if (!link) { $('ytLink').focus(); return; }
+    localStorage.setItem('ytLink', link);
+    setState({ youtube: link });
+  };
 
   // ── Placas ──
   const samePlaca = (a, b) => !!a && !!b && a.title === b.title && a.sub === b.sub;

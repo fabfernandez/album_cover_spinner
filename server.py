@@ -42,7 +42,10 @@ PLACAS_FILE = HERE / "placas.json"
 
 # Lo que el control eligió mostrar. `boot` cambia en cada arranque, así la
 # pantalla se da cuenta de que el servidor se reinició y vuelve a aplicar todo.
-STATE = {"boot": uuid.uuid4().hex[:8], "rev": 0, "video": None, "placa": None, "info": True}
+# El fondo es un archivo de videos/ (`video`) o un video de YouTube (`youtube`), nunca
+# los dos. `bgStatus` es lo que la pantalla cuenta del video de YouTube: si arrancó o falló.
+STATE = {"boot": uuid.uuid4().hex[:8], "rev": 0, "video": None, "youtube": None,
+         "bgStatus": None, "placa": None, "info": True}
 STATE_LOCK = threading.Lock()
 
 APPLESCRIPT = f'''
@@ -160,6 +163,40 @@ def clean_placa(raw):
     return {"title": title, "sub": sub}
 
 
+YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def parse_youtube(raw):
+    """De un link de YouTube (o el id solo) saca el id del video y el segundo
+    desde el que arranca (el `t=` del link). None si no es un link de video."""
+    raw = str(raw or "").strip()
+    if YOUTUBE_ID.match(raw):
+        return {"id": raw, "start": 0}
+    url = urlparse(raw if "://" in raw else "https://" + raw)
+    host = (url.hostname or "").lower()
+    for prefix in ("www.", "m.", "music."):
+        if host.startswith(prefix):
+            host = host[len(prefix):]
+    query = parse_qs(url.query)
+    parts = url.path.strip("/").split("/")
+    vid = None
+    if host == "youtu.be":
+        vid = parts[0]
+    elif host in ("youtube.com", "youtube-nocookie.com"):
+        if parts[0] == "watch":
+            vid = (query.get("v") or [""])[0]
+        elif parts[0] in ("embed", "shorts", "live", "v") and len(parts) > 1:
+            vid = parts[1]
+    if not vid or not YOUTUBE_ID.match(vid):
+        return None
+    # t=90, t=90s o t=1m30s
+    m = re.match(r"^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$", (query.get("t") or query.get("start") or [""])[0])
+    start = 0
+    if m:
+        start = int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + int(m.group(3) or 0)
+    return {"id": vid, "start": start}
+
+
 def load_placas():
     try:
         data = json.loads(PLACAS_FILE.read_text(encoding="utf-8"))
@@ -178,6 +215,23 @@ def update_state(patch):
             if video is not None and video not in list_media("videos"):
                 return "ese video no está en la carpeta videos/"
             STATE["video"] = video
+            STATE["youtube"] = STATE["bgStatus"] = None
+        if "youtube" in patch:
+            youtube = None
+            if patch["youtube"] is not None:
+                youtube = parse_youtube(patch["youtube"])
+                if not youtube:
+                    return "ese link no es de un video de YouTube"
+                STATE["video"] = None
+            STATE["youtube"] = youtube
+            STATE["bgStatus"] = None
+        if "bgStatus" in patch:
+            status = patch["bgStatus"]
+            if not isinstance(status, dict) or status.get("status") not in ("playing", "error"):
+                return "estado del fondo inválido"
+            if not STATE["youtube"] or status.get("id") != STATE["youtube"]["id"]:
+                return "ese video ya no está de fondo"
+            STATE["bgStatus"] = {"status": status["status"], "code": int(status.get("code") or 0)}
         if "placa" in patch:
             STATE["placa"] = clean_placa(patch["placa"])
         if "info" in patch:

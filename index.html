@@ -22,6 +22,13 @@
   .bgvideo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1;
     filter: brightness(.72); opacity: 0; transition: opacity 1s ease; }
   .has-video .bgvideo { opacity: 1; }
+  /* fondo: un video de YouTube. El reproductor va agrandado para que el título
+     y el logo de YouTube queden fuera de la pantalla. */
+  .bgyt { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none;
+    filter: brightness(.72); opacity: 0; transition: opacity 1s ease; }
+  .has-yt .bgyt { opacity: 1; }
+  .bgyt iframe { position: absolute; left: 50%; top: 50%; border: 0;
+    width: max(100vw, 177.78vh); height: max(100vh, 56.25vw); transform: translate(-50%, -50%) scale(1.2); }
 
   .stage { position: relative; z-index: 3; height: 100%; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 4vh; }
@@ -91,6 +98,7 @@
 <body>
   <div class="bg a" id="bgA"></div><div class="bg b" id="bgB"></div>
   <video class="bgvideo" id="bgVideo" muted loop playsinline preload="auto"></video>
+  <div class="bgyt" id="bgYt"></div>
   <div class="scrim"></div>
   <div class="stage">
     <div class="disc">
@@ -166,6 +174,63 @@
     bgVideo.play().catch(() => {});
   }
 
+  // ── Fondo de YouTube: el reproductor oficial (IFrame Player API), sin sonido y en loop ──
+  let youtube = null, ytKey = '', ytPlayer = null, ytApi = null, clearYt = 0;
+
+  function loadYouTubeApi() {
+    if (!ytApi) ytApi = new Promise((resolve, reject) => {
+      window.onYouTubeIframeAPIReady = resolve;
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.onerror = () => { ytApi = null; reject(new Error('sin YouTube')); };
+      document.head.append(script);
+    });
+    return ytApi;
+  }
+
+  // Le cuenta al control si el video arrancó o falló: él no ve esta pantalla.
+  function reportYouTube(id, status, code) {
+    fetch('/state', { method: 'POST', body: JSON.stringify({ bgStatus: { id, status, code: code || 0 } }) }).catch(() => {});
+  }
+
+  function removeYouTube() {
+    if (ytPlayer) { try { ytPlayer.destroy(); } catch (e) { /* ya no estaba */ } ytPlayer = null; }
+    $('bgYt').replaceChildren();
+  }
+
+  async function applyYouTube(yt) {
+    clearTimeout(clearYt);
+    document.body.classList.remove('has-yt');
+    // Se saca después del fundido, para que no corte en negro.
+    if (!yt) { clearYt = setTimeout(removeYouTube, 1100); return; }
+    removeYouTube();
+    try { await loadYouTubeApi(); } catch (e) { return reportYouTube(yt.id, 'error', 0); }
+    if (youtube !== yt) return;   // el control cambió el fondo mientras cargaba
+    const holder = document.createElement('div');
+    $('bgYt').append(holder);
+    let reported = false;
+    ytPlayer = new YT.Player(holder, {
+      width: '100%', height: '100%', videoId: yt.id,
+      playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1,
+        iv_load_policy: 3, loop: 1, playlist: yt.id, start: yt.start },
+      events: {
+        onReady: (e) => { e.target.mute(); e.target.playVideo(); },
+        onStateChange: (e) => {
+          if (e.data === YT.PlayerState.PLAYING) {
+            // Sin subtítulos: algunos videos los traen prendidos. No está en la
+            // documentación del reproductor, así que si no existe no pasa nada.
+            try { e.target.unloadModule('captions'); } catch (err) { /* sin ese módulo */ }
+            document.body.classList.add('has-yt');
+            if (!reported) { reported = true; reportYouTube(yt.id, 'playing'); }
+          }
+          // Por si el loop del reproductor no engancha: al terminar, de nuevo.
+          if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(yt.start); e.target.playVideo(); }
+        },
+        onError: (e) => { document.body.classList.remove('has-yt'); reportYouTube(yt.id, 'error', e.data); },
+      },
+    });
+  }
+
   // Achica el título de la placa hasta que entre: el texto lo escribe alguien
   // en el control y puede ser largo.
   function fitPlaca() {
@@ -180,6 +245,8 @@
 
   function applyState(s) {
     if (s.video !== video) { video = s.video; applyVideo(video); }
+    const key = s.youtube ? s.youtube.id + ':' + s.youtube.start : '';
+    if (key !== ytKey) { ytKey = key; youtube = s.youtube || null; applyYouTube(youtube); }
     if (s.placa) {
       $('placaTitle').textContent = s.placa.title;
       $('placaSub').textContent = s.placa.sub;
